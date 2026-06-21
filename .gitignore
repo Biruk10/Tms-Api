@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+*.log
+appsettings.json
+appsettings.Development.json
+weatherForecast.cs
+Controllers/WeatherForecastController.cs
