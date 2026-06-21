@@ -1,7 +1,25 @@
 
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.OpenApi;
+using Scalar.AspNetCore;
+
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddProblemDetails(options =>
+{
+    options.CustomizeProblemDetails = context =>
+    {
+        if (context.Exception != null)
+        {
+            context.ProblemDetails.Detail = context.Exception.Message;
+        }
+    };
+});// problem Details middleware for better error responses
+
+
+builder.Services.AddControllers();
+builder.Services.AddOpenApi();
 
 // Add services to the container.
 builder.Services
@@ -15,7 +33,7 @@ builder.Services
 builder.Services.AddAuthorization();
 
 // Add services to the container.
-builder.Services.AddScoped<IEnrollmentService, EnrollmentService>();
+builder.Services.AddSingleton<IEnrollmentService, EnrollmentService>();
 builder.Services.AddSingleton<EnrollmentWorker>();
 
 // የCaptive Dependency መመርመሪያ ማሽን (ከ builder.Build በፊት መሆን አለበት)
@@ -34,6 +52,18 @@ builder.Services.AddOptions<PaymentOptions>()
 
 var app = builder.Build();
 
+app.Environment.EnvironmentName = "Development";
+
+// if(!app.Environment.IsDevelopment())
+// {
+//     app.UseExceptionHandler();
+// }
+
+app.UseDeveloperExceptionPage();
+
+app.UseExceptionHandler();
+app.UseStatusCodePages(); // empty 404 errors changes to JSON
+
 // Configure the HTTP request pipeline.
 app.UseMiddleware<RequestLoggingMiddleware>();
 
@@ -41,8 +71,11 @@ app.UseRouting();
 
 app.UseAuthentication();
 app.UseAuthorization();
-
-
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+    app.MapScalarApiReference();
+}
 
 app.MapGet("/api/assessments/results", () => Results.Ok(new
 {
@@ -50,37 +83,15 @@ app.MapGet("/api/assessments/results", () => Results.Ok(new
     studentId = "S-001",
     letterGrade = "A"
 })).RequireAuthorization();
-//app.MapControllers();
 
-// 1. New student enrollment (POST)
-app.MapPost("/api/enrollments", async (EnrollmentRequest request, IEnrollmentService enrollmentService) =>
+app.MapGet("/api/error", () =>
 {
-    var record = await enrollmentService.EnrollAsync(request.StudentId, request.CourseCode);
-    
-    // የ 201 Created ምላሽ ከነ አዲሱ መለያ አድራሻ (Location Header) ጋር ይመልሳል
-    return Results.Created($"/api/enrollments/{record.Id}", record);
-}).RequireAuthorization();
+    throw new Exception("Simulated database failure for ProblemDetails testing");
+});
 
-//2. Get enrollment by ID (GET)
-app.MapGet("/api/enrollments", async (IEnrollmentService enrollmentService) =>
-{
-    var enrollments = await enrollmentService.GetAllAsync();
-    return Results.Ok(enrollments);
-}).RequireAuthorization();
-
-//3. Delete enrollment by ID (DELETE)
-app.MapDelete("/api/enrollments/{id}", async (string id, IEnrollmentService enrollmentService) =>
-{
-    var deleted = await enrollmentService.DeleteAsync(id);
-    
-    // ከተሰረዘ 204 NoContent፣ ካልተገኘ ደግሞ 404 NotFound ይመልሳል
-    return deleted 
-        ? Results.NoContent() 
-        : Results.NotFound(new { message = $"Enrollment {id} not found" });
-}).RequireAuthorization();
+app.MapControllers();
 
 app.Run();
-//4.Data Transfer Object (DTO) for enrollment request
-public record EnrollmentRequest(string StudentId, string CourseCode);
+
 
 
