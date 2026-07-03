@@ -3,7 +3,7 @@ namespace TmsApi.Entities;
 public class Course
 {
     public int Id { get; set; }
-    public required string Code { get; set; } // የኮርሱ ኮድ (ለምሳሌ CS-101)
+    public required string Code { get; set; } 
     public required string Title { get; set; }
     public int Capacity { get; set; }
 

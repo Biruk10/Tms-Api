@@ -1,7 +1,10 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
 using System;
 using System.Linq;
+using TmsApi.Entities;
 using TmsApi.Data;
+
 
 namespace TmsApi.Controllers;
 
@@ -19,7 +22,7 @@ public class TestController(TmsDbContext context) : ControllerBase
         var orderedQuery = query.OrderBy(s => s.Name);
 
         Console.WriteLine(">>> STEP 3: Materializing query into a C# List...");
-        var results = orderedQuery.ToList(); // ⚡ እውነተኛው የዳታቤዝ ግንኙነት የሚቀሰቀሰው እዚህ ላይ ብቻ ነው!
+        var results = orderedQuery.ToList(); // 
 
         Console.WriteLine(">>> STEP 4: Materialization finished. List populated.\n");
         return Ok(results);
@@ -35,7 +38,7 @@ public IActionResult GetActiveGpa()
     return Ok(new { AverageGpa = averageGpa });
 }
 
-// 👥 2. ተማሪዎችን በሁኔታቸው መመደብ (Group Students by Active Status)
+// 👥 2. (Group Students by Active Status)
 [HttpGet("group-by-status")]
 public IActionResult GroupByStatus()
 {
@@ -52,7 +55,7 @@ public IActionResult GroupByStatus()
     return Ok(grouped);
 }
 
-// 🎓 3. ከፍተኛ ውጤት ያላቸው 3 ተማሪዎች (Top 3 Students by GPA)
+// 🎓 3.  (Top 3 Students by GPA)
 [HttpGet("top-students")]
 public IActionResult GetTopStudents()
 {
@@ -64,7 +67,7 @@ public IActionResult GetTopStudents()
     return Ok(topStudents);
 }
 
-// 🔗 4. ተማሪዎችን ከነተመዘገቡበት ኮርስ ጋር ማገናኘት (LINQ Join: Student + Course)
+// 🔗 4.  (LINQ Join: Student + Course)
 [HttpGet("enrollment-details")]
 public IActionResult GetEnrollmentDetails()
 {
@@ -90,4 +93,134 @@ public IActionResult GetEnrollmentDetails()
 
     return Ok(details);
 }
+//5. Paginated Students 
+[HttpGet("Students-paged")]
+public IActionResult GetStudentsPaged([FromQuery] int page = 1, [FromQuery] int pageSize = 20){
+    var pagedStudents = context.Students
+        .OrderBy(s => s.Name)
+        .Skip((page -1) * pageSize)
+        .Take(pageSize)
+        .ToList();
+
+        return Ok(pagedStudents);
+
+}
+//Top 5 Courses By Enrollment
+[HttpGet("top-courses")]
+public IActionResult GetTopCourses()
+{
+    var topCourses = context.Enrollments
+        .GroupBy(e => e.CourseId)
+        .Select(g => new
+        {
+            CourseId = g.Key,
+            //
+            CourseTitle = context.Courses.Where(c => c.Id == g.Key).Select(c => c.Title).FirstOrDefault(),
+            EnrollmentCount = g.Count()
+        })
+        .OrderByDescending(x => x.EnrollmentCount)
+        .Take(5)
+        .ToList();
+
+    return Ok(topCourses);
+}
+[HttpGet("n-plus-one-trap")]
+public async Task<IActionResult> RunNPlusOne(CancellationToken cancellationToken)
+{
+    // 1.  (1 Query)
+    var students = await context.Students.AsNoTracking().ToListAsync(cancellationToken);
+    
+    var resultList = new List<string>();
+
+    // 2. (N Queries)
+    foreach (var s in students)
+    {
+        var count = await context.Enrollments
+            .AsNoTracking()
+            .CountAsync(e => e.StudentId == s.Id, cancellationToken);
+            
+        resultList.Add($"{s.Name}: {count} enrollments");
+    }
+
+    return Ok(resultList);
+}
+[HttpGet("n-plus-one-fix")]
+public async Task<IActionResult> FixNPlusOne(CancellationToken cancellationToken)
+{
+    // 
+    var report = await context.Students
+        .AsNoTracking()
+        .Select(s => new
+        {
+            s.Name,
+            EnrollmentCount = s.Enrollments.Count // EF Core ወደ SQL Subquery ይተረጉመዋል
+        })
+        .ToListAsync(cancellationToken);
+
+    var resultList = report.Select(r => $"{r.Name}: {r.EnrollmentCount} enrollments").ToList();
+
+    return Ok(resultList);
+}
+[HttpGet("concurrency-test")]
+public async Task<IActionResult> TestConcurrency()
+{
+    // A. Setup: Create a fresh student for this test to avoid 500 errors
+    var testStudent = new Student 
+    { 
+        RegistrationNumber = $"TEST-{Guid.NewGuid().ToString().Substring(0, 8)}",
+        Name = "Alice Smith", 
+        GPA = 3.5m, 
+        IsActive = true 
+    };
+    context.Students.Add(testStudent);
+    await context.SaveChangesAsync();
+    
+    var generatedId = testStudent.Id;
+
+    // 1. Fetch this student for two different users at the same time
+    var studentA = await context.Students.FirstOrDefaultAsync(s => s.Id == generatedId);
+    var studentB = await context.Students.AsNoTracking().FirstOrDefaultAsync(s => s.Id == generatedId);
+
+    if (studentA == null || studentB == null) return NotFound("Student not found");
+
+    // 2. User A updates the name and saves first (changes the Version in DB)
+    studentA.Name = "Alice Smith - Updated by User A";
+    await context.SaveChangesAsync();
+
+    // 3. User B tries to update using the old data (should be blocked!)
+    try
+    {
+        context.Students.Update(studentB);
+        studentB.GPA = 3.99m; // User B makes a GPA update
+        await context.SaveChangesAsync();
+    }
+    catch (DbUpdateConcurrencyException ex)
+    {
+        // 🎯 The exception is caught here! Concurrency protection worked!
+        return Ok(new { Message = "🛡️ Concurrency worked correctly! The second user was blocked from overwriting data.", Error = ex.Message });
+    }
+
+    return Ok("No conflict detected");
+}
+[HttpPost("bulk-archive")]
+public async Task<IActionResult> BulkArchiveEnrollments(CancellationToken cancellationToken)
+{
+    // ⚡ ExecuteUpdateAsync በመጠቀም በአንድ የ SQL UPDATE statement ብቻ ሁሉንም ማስተካከል።
+    // ይህ ኮድ ምንም አይነት ዳታ ከዳታቤዝ ሳይጭን (ሳይጫን) ቀጥታ SQL ላይ ያከናውናል!
+    int affectedRows = await context.Enrollments
+        .Where(e => !e.IsArchived)
+        .ExecuteUpdateAsync(s => s.SetProperty(e => e.IsArchived, true), cancellationToken);
+
+    return Ok(new { Message = $"Successfully archived {affectedRows} enrollments in bulk." });
+}
+[HttpGet("admin-all-students")]
+        public async Task<IActionResult> GetAllStudentsForAdmin(CancellationToken cancellationToken)
+        {
+            var allStudents = await context.Students
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .ToListAsync(cancellationToken);
+
+            return Ok(allStudents);
+        }
 }
