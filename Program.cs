@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 using TmsApi.Data;
 using TmsApi.Entities;
+using TmsApi.Services;
 
 
 
@@ -43,10 +44,10 @@ builder.Services
 builder.Services.AddAuthorization();
 
 // Add services to the container.
-builder.Services.AddSingleton<IEnrollmentService, EnrollmentService>();
+//builder.Services.AddSingleton<IEnrollmentService, EnrollmentService>();
 builder.Services.AddSingleton<EnrollmentWorker>();
 
-// የCaptive Dependency መመርመሪያ ማሽን (ከ builder.Build በፊት መሆን አለበት)
+// Captive Dependency Checker (must be before builder.Build)
 builder.Host.UseDefaultServiceProvider(options =>
 {
     options.ValidateScopes = true;     
@@ -55,10 +56,12 @@ builder.Host.UseDefaultServiceProvider(options =>
 
 //payment options 
 builder.Services.AddOptions<PaymentOptions>()
-    .BindConfiguration("Payments")       // ከ appsettings.json "Payments" ሴክሽን ጋር ያገናኛል
-    .ValidateDataAnnotations()           // ከላዩ ላይ የጻፍናቸውን [Required] እና [Range] ህጎች ይፈትሻል
-    .ValidateOnStart();                  // ⚠️ አፑ ገና ሲነሳ መጀመሪያ ይህንን ህግ መርምር ይለዋል
+    .BindConfiguration("Payments")       // It links to the "Payments" section of appsettings.json.
+    .ValidateDataAnnotations()           // Validates the [Required] and [Range] attributes
+    .ValidateOnStart();                  // ⚠️ Validates the options when the application starts
 
+builder.Services.AddScoped<ICourseService, CourseService>();
+builder.Services.AddScoped<IEnrollmentService, EnrollmentService>(); 
 
 var app = builder.Build();
 
@@ -101,16 +104,16 @@ app.MapGet("/api/error", () =>
 
 app.MapControllers();
 
-// 📌 [የሙከራ ዳታ ማዘጋጃ ክፍል] - ከ app.Run(); በፊት በትክክል እዚህ ቦታ ላይ አስቀምጠው
+// 📌 [Test data setup section] - Place it right here before app.Run();
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
     var context = services.GetRequiredService<TmsDbContext>();
     
-    // የቆዩ ማይግሬሽኖች ካሉ በራስ-ሰር ይጭናል
+    // It will automatically install existing migrations if any.
     context.Database.Migrate(); 
 
-    // ዳታቤዙ ባዶ መሆኑን ካረጋገጠ በኋላ የሙከራ መረጃዎችን ይሞላል
+    // If the database is empty, populate it with test data
     if (!context.Students.Any())
     {
         var students = new List<Student>
@@ -125,9 +128,9 @@ using (var scope = app.Services.CreateScope())
 
         var courses = new List<Course>
         {
-            new() { Code = "CS-101", Title = "Introduction to Computer Science", Capacity = 30 },
-            new() { Code = "CS-201", Title = "Data Structures and Algorithms", Capacity = 25 },
-            new() { Code = "MAT-101", Title = "Calculus I", Capacity = 40 }
+            new() { Code = "CS-101", Title = "Introduction to Computer Science", MaxCapacity = 30 },
+            new() { Code = "CS-201", Title = "Data Structures and Algorithms", MaxCapacity = 25 },
+            new() { Code = "MAT-101", Title = "Calculus I", MaxCapacity = 40 }
         };
         context.Courses.AddRange(courses);
         context.SaveChanges();

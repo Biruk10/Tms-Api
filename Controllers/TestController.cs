@@ -205,8 +205,8 @@ public async Task<IActionResult> TestConcurrency()
 [HttpPost("bulk-archive")]
 public async Task<IActionResult> BulkArchiveEnrollments(CancellationToken cancellationToken)
 {
-    // ⚡ ExecuteUpdateAsync በመጠቀም በአንድ የ SQL UPDATE statement ብቻ ሁሉንም ማስተካከል።
-    // ይህ ኮድ ምንም አይነት ዳታ ከዳታቤዝ ሳይጭን (ሳይጫን) ቀጥታ SQL ላይ ያከናውናል!
+    // ⚡ Fix everything with just one SQL UPDATE statement using ExecuteUpdateAsync.
+    // This code executes directly on SQL without loading (loading) any data from the database!
     int affectedRows = await context.Enrollments
         .Where(e => !e.IsArchived)
         .ExecuteUpdateAsync(s => s.SetProperty(e => e.IsArchived, true), cancellationToken);

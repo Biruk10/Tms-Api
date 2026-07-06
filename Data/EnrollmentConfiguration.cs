@@ -11,15 +11,15 @@ public class EnrollmentConfiguration : IEntityTypeConfiguration<Enrollment>
         builder.HasKey(e => e.Id);
         builder.Property(e => e.Grade).HasPrecision(3, 2);
 
-        // 🔗 Relationships (የተማሪ እና የኮርስ ግንኙነት ከነ DeleteBehavior ህግ ጋር)
+        // 🔗 Relationships (Student and Course Relationship with DeleteBehavior rule)
         builder.HasOne(e => e.Student)
                .WithMany(s => s.Enrollments)
                .HasForeignKey(e => e.StudentId)
-               .OnDelete(DeleteBehavior.Cascade); // ተማሪው ከጠፋ ምዝገባው ይጥፋ
+               .OnDelete(DeleteBehavior.Cascade); // If the student disappears, the registration will be lost.
 
         builder.HasOne(e => e.Course)
                .WithMany(c => c.Enrollments)
                .HasForeignKey(e => e.CourseId)
-               .OnDelete(DeleteBehavior.Restrict); // 🛡️ ኮርስ ከተመዘገበበት በኋላ እንዳይጠፋ ይከለክላል!
+               .OnDelete(DeleteBehavior.Restrict); // 🛡️ It prevents a course from being lost once it has been registered!
     }
 }
