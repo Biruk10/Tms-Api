@@ -8,12 +8,23 @@ namespace TmsApi.Controllers;
 [Route("api/courses")]
 public class CoursesController(ICourseService courseService) : ControllerBase
 {
-    [HttpGet("{id:int}", Name = nameof(GetCourseById))]
-    public async Task<IActionResult> GetCourseById(int id, CancellationToken ct)
+    [HttpGet("{id:int}", Name = nameof(GetCourseById))] // 🎯 Make sure Name is present here and the name is correct.
+public async Task<IActionResult> GetCourseById(int id, CancellationToken ct) // 🎯 The method name should be GetCourseById.
+{
+    var course = await courseService.GetByIdAsync(id, ct);
+    if (course == null)
     {
-        var course = await courseService.GetByIdAsync(id, ct);
-        return course is not null ? Ok(course) : NotFound();
+        return NotFound();
     }
+    return Ok(course);
+}
+   
+    [HttpGet]
+public async Task<IActionResult> GetCourses([FromQuery] PagedRequest request, CancellationToken ct)
+{
+    var result = await courseService.GetCoursesAsync(request, ct);
+    return Ok(result);
+}
 
     [HttpPost]
 public async Task<IActionResult> CreateCourse(CreateCourseRequest request, CancellationToken ct)

@@ -153,7 +153,7 @@ public async Task<IActionResult> FixNPlusOne(CancellationToken cancellationToken
         .Select(s => new
         {
             s.Name,
-            EnrollmentCount = s.Enrollments.Count // EF Core ወደ SQL Subquery ይተረጉመዋል
+            EnrollmentCount = s.Enrollments.Count // EF Core translates to SQL Subquery
         })
         .ToListAsync(cancellationToken);
 

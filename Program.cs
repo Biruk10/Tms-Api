@@ -7,6 +7,7 @@ using Scalar.AspNetCore;
 using TmsApi.Data;
 using TmsApi.Entities;
 using TmsApi.Services;
+using TmsApi.Filters;
 
 
 
@@ -29,10 +30,15 @@ builder.Services.AddProblemDetails(options =>
 });// problem Details middleware for better error responses
 
 
-builder.Services.AddControllers();
+//builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
 // Add services to the container.
+builder.Services.AddControllers(options =>
+{
+    options.Filters.Add<AuditLogFilter>();
+});
+
 builder.Services
 .AddAuthentication(options =>
 {
@@ -40,6 +46,7 @@ builder.Services
     options.DefaultChallengeScheme = "TrainingScheme";
 })
 .AddScheme<AuthenticationSchemeOptions, TrainingAuthHandler>("TrainingScheme", null);
+
 
 builder.Services.AddAuthorization();
 
@@ -147,6 +154,12 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
+if (app.Environment.IsDevelopment())
+{
+    using var scope = app.Services.CreateScope();
+    var context = scope.ServiceProvider.GetRequiredService<TmsDbContext>();
+    await DataSeeder.SeedAsync(context);
+}
 
 app.Run();
 
