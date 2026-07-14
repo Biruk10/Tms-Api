@@ -33,4 +33,13 @@ public class EnrollmentService(TmsDbContext context, ILogger<EnrollmentService> 
         // To maintain the DTO structure after it is created, we read it back via GetByIdAsync
         return (await GetByIdAsync(courseId, enrollment.Id, ct))!;
     }
+    public async Task<IReadOnlyList<EnrollmentResponseDto>> GetByCourseAsync(int courseId, CancellationToken ct)
+{
+    return await context.Enrollments
+        .AsNoTracking()
+        .Where(e => e.CourseId == courseId)
+        // 🎯 Here, enter all four fields (e.Id, e.StudentId, e.CourseId, e.EnrolledAt) correctly:
+        .Select(e => new EnrollmentResponseDto(e.Id, e.StudentId, e.CourseId, e.EnrolledAt))
+        .ToListAsync(ct);
+}
 }
