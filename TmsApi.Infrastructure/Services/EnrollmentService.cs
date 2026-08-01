@@ -9,6 +9,16 @@ namespace TmsApi.Infrastructure.Services;
 
 public class EnrollmentService(TmsDbContext context, ILogger<EnrollmentService> logger) : IEnrollmentService
 {
+    public async Task<bool> ExistsAsync(int studentId, string courseCode, CancellationToken ct = default)
+    {
+        return await context.Enrollments
+            .AnyAsync(e => e.StudentId == studentId && e.Course.Code == courseCode, ct);
+    }
+    public async Task AddAsync(Enrollment enrollment, CancellationToken ct = default)
+    {
+        await context.Enrollments.AddAsync(enrollment, ct);
+        await context.SaveChangesAsync(ct);
+    }
     public async Task<EnrollmentResponseDto?> GetByIdAsync(int courseId, int id, CancellationToken ct)
     {
         return await context.Enrollments
@@ -42,6 +52,13 @@ public class EnrollmentService(TmsDbContext context, ILogger<EnrollmentService> 
         .Where(e => e.CourseId == courseId)
         // 🎯 Here, enter all four fields (e.Id, e.StudentId, e.CourseId, e.EnrolledAt) correctly:
         .Select(e => new EnrollmentResponseDto(e.Id, e.StudentId, e.CourseId, e.EnrolledAt))
+        .ToListAsync(ct);
+}
+public async Task<List<Enrollment>> GetByStudentIdAsync(int studentId, CancellationToken ct = default)
+{
+    return await context.Enrollments
+        .Include(e => e.Course)
+        .Where(e => e.StudentId == studentId)
         .ToListAsync(ct);
 }
 }

@@ -14,11 +14,17 @@ using TmsApi.Api.Filters;
 using TmsApi.Api.Middleware;
 using Asp.Versioning;
 using TmsApi.Controllers;
+using TmsApi.Application;
 
 
 
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddApplicationServices();
+
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
 
 builder.Services.AddDbContext<TmsDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("TmsDatabase"))
@@ -97,6 +103,7 @@ builder.Services.AddOptions<PaymentOptions>()
 builder.Services.AddScoped<ICourseService, CourseService>();
 builder.Services.AddScoped<IEnrollmentService, EnrollmentService>(); 
 
+
 var app = builder.Build();
 
 app.Environment.EnvironmentName = "Development";
@@ -110,6 +117,7 @@ app.UseDeveloperExceptionPage();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages(); // empty 404 errors changes to JSON
+
 
 // Configure the HTTP request pipeline.
 app.UseMiddleware<RequestLoggingMiddleware>();

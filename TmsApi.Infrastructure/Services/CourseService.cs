@@ -10,6 +10,12 @@ namespace TmsApi.Infrastructure.Services;
 
 public class CourseService(TmsDbContext context, ILogger<CourseService> logger) : ICourseService
 {
+    public async Task<Course?> GetByCodeAsync(string code, CancellationToken ct = default)
+{
+    return await context.Courses
+        .Include(c => c.Enrollments)
+        .FirstOrDefaultAsync(c => c.Code == code, ct);
+}
     public async Task<CourseResponseDto?> GetByIdAsync(int id, CancellationToken ct)
     {
         // ⚡ Using .Select(), it only does COUNT(*) without loading the database and returns it as a DTO.
