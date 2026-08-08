@@ -10,6 +10,6 @@ public interface ICourseService
     Task<CourseResponseDto> CreateAsync(CreateCourseRequest request, CancellationToken ct);
     Task<bool> CodeExistsAsync(string code, CancellationToken ct);
     
-    
+    Task<IEnumerable<Course>> GetAllAsync(CancellationToken ct = default);
     Task<PagedResponse<CourseResponseDto>> GetCoursesAsync(PagedRequest request, CancellationToken ct);
 }
