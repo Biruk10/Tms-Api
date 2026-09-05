@@ -3,6 +3,7 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Antiforgery;
 using Scalar.AspNetCore;
 using TmsApi.Domain.Entities;
 using TmsApi.Infrastructure.Persistence;
@@ -19,16 +20,21 @@ using Microsoft.Extensions.Caching.Hybrid;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using TmsApi.Api.RateLimiting;
+using TmsApi.Api.Hubs;
+
+
 
 
 
 
 var builder = WebApplication.CreateBuilder(args);
 
+
+
 builder.Services.AddApplicationServices();
 
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
-builder.Services.AddProblemDetails();
+
 
 builder.Services.AddDbContext<TmsDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("TmsDatabase"))
@@ -195,8 +201,47 @@ builder.Services.AddRateLimiter(options =>
     };
 });
 
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowAngular", policy =>
+        policy.WithOrigins("http://localhost:4200")
+              .AllowAnyHeader()
+              .AllowAnyMethod());
+});
+
+// ...
+
+var allowedOrigins = builder.Configuration
+    .GetSection("AllowedOrigins").Get<string[]>()
+    ?? ["http://localhost:4200"];
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("TmsClient", policy =>
+    {
+        policy.WithOrigins(allowedOrigins)
+        .AllowAnyHeader()
+        .AllowAnyMethod()
+        .AllowCredentials()
+        .SetPreflightMaxAge(TimeSpan.FromMinutes(10));
+    });
+});
+
+//Register the Antiforgery service
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-XSRF-TOKEN";
+});
+
+builder.Services.AddControllers();
+builder.Services.AddSignalR();
+builder.Services.AddProblemDetails();
+
+
 
 var app = builder.Build();
+
+app.UseStatusCodePages();
 
 app.Environment.EnvironmentName = "Development";
 
@@ -216,8 +261,30 @@ app.UseMiddleware<RequestLoggingMiddleware>();
 
 app.UseRouting();
 
+app.UseCors("TmsClient"); // Apply the CORS policy
+
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true || context.Request.Cookies.ContainsKey("tms_auth"))
+    {
+        var antiforgery = context.RequestServices.GetRequiredService<IAntiforgery>();
+        var tokens = antiforgery.GetAndStoreTokens(context);
+
+        context.Response.Cookies.Append("XSRF-TOKEN", tokens.RequestToken!, new CookieOptions
+        {
+            HttpOnly = false, // Angular reads will be false
+            Secure = !builder.Environment.IsDevelopment(),
+            SameSite = SameSiteMode.Strict
+        });
+    }
+
+    await next(context);
+});
+
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -249,6 +316,8 @@ app.UseMiddleware<V1DeprecationMiddleware>(); // 🎯 Make sure it's before app.
 app.UseRateLimiter();
 
 app.MapControllers();
+
+app.MapHub<TmsHub>("/hubs/tms").RequireAuthorization("TmsClient");
 
 // 📌 [Test data setup section] - Place it right here before app.Run();
 using (var scope = app.Services.CreateScope())

@@ -16,7 +16,7 @@ public class CoursesController(
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default)
     {
-        // 🎯 1. መረጃውን ከ HybridCache (CachedCourseService) ያመጣል
+        // 🎯 1. It fetches the data from HybridCache (CachedCourseService)
         var courses = await cachedCourseService.GetAllCoursesAsync(ct);
 
         page = Math.Max(1, page);
